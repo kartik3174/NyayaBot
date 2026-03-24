@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { openai } from "@workspace/integrations-openai-ai-server";
+import { openai, speechToText, ensureCompatibleFormat } from "@workspace/integrations-openai-ai-server";
 
 const router: IRouter = Router();
 
@@ -123,6 +123,29 @@ router.post("/legal/ask", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Error in /legal/ask");
     res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/legal/transcribe", async (req, res) => {
+  try {
+    const { audio } = req.body as {
+      audio: string;
+      language?: string;
+    };
+
+    if (!audio) {
+      res.status(400).json({ error: "audio is required" });
+      return;
+    }
+
+    const rawBuffer = Buffer.from(audio, "base64");
+    const { buffer, format } = await ensureCompatibleFormat(rawBuffer);
+    const text = await speechToText(buffer, format === "unknown" ? "wav" : format);
+
+    res.json({ text });
+  } catch (err) {
+    req.log.error({ err }, "Error in /legal/transcribe");
+    res.status(500).json({ error: "Transcription failed" });
   }
 });
 

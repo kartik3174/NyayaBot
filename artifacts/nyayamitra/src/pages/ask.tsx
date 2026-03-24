@@ -17,11 +17,11 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 
 const LANGUAGES = [
-  { code: "en", label: "English", srLang: "en-IN", nativeName: "English" },
-  { code: "hi", label: "हिंदी (Hindi)", srLang: "hi-IN", nativeName: "हिंदी" },
-  { code: "ta", label: "தமிழ் (Tamil)", srLang: "ta-IN", nativeName: "தமிழ்" },
-  { code: "te", label: "తెలుగు (Telugu)", srLang: "te-IN", nativeName: "తెలుగు" },
-  { code: "bn", label: "বাংলা (Bengali)", srLang: "bn-IN", nativeName: "বাংলা" },
+  { code: "en", label: "English", nativeName: "English" },
+  { code: "hi", label: "हिंदी (Hindi)", nativeName: "हिंदी" },
+  { code: "ta", label: "தமிழ் (Tamil)", nativeName: "தமிழ்" },
+  { code: "te", label: "తెలుగు (Telugu)", nativeName: "తెలుగు" },
+  { code: "bn", label: "বাংলা (Bengali)", nativeName: "বাংলা" },
 ];
 
 const formSchema = z.object({
@@ -32,22 +32,13 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-declare global {
-  interface Window {
-    SpeechRecognition: typeof SpeechRecognition;
-    webkitSpeechRecognition: typeof SpeechRecognition;
-  }
-}
-
 export default function Ask() {
   const askMutation = useAskLegal();
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [voiceSupported] = useState(() => {
-    return typeof window !== "undefined" &&
-      ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
-  });
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -65,76 +56,93 @@ export default function Ask() {
     askMutation.mutate({ data });
   };
 
-  const startListening = useCallback(() => {
+  const startRecording = useCallback(async () => {
     setVoiceError(null);
-    const SpeechRecognitionAPI =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+    chunksRef.current = [];
 
-    if (!SpeechRecognitionAPI) {
-      setVoiceError("Voice recognition is not supported in your browser.");
-      return;
-    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
-    const recognition = new SpeechRecognitionAPI();
-    recognitionRef.current = recognition;
+      // Pick best supported MIME type
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg", "audio/mp4"]
+        .find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 
-    recognition.lang = selectedLangObj.srLang;
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      mediaRecorderRef.current = recorder;
 
-    let finalTranscript = "";
-    const currentQuery = form.getValues("query");
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
 
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let interimTranscript = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        if (result.isFinal) {
-          finalTranscript += result[0].transcript;
-        } else {
-          interimTranscript += result[0].transcript;
+      recorder.onstop = async () => {
+        // Stop all mic tracks
+        stream.getTracks().forEach((t) => t.stop());
+
+        const blob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
+        if (blob.size < 100) {
+          setIsTranscribing(false);
+          setVoiceError("No audio captured. Please try again.");
+          return;
         }
-      }
-      const prefix = currentQuery ? currentQuery.trim() + " " : "";
-      form.setValue("query", prefix + (finalTranscript || interimTranscript), {
-        shouldValidate: false,
-      });
-    };
 
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
+        setIsTranscribing(true);
+        try {
+          // Convert blob → base64
+          const arrayBuffer = await blob.arrayBuffer();
+          const uint8 = new Uint8Array(arrayBuffer);
+          let binary = "";
+          for (let i = 0; i < uint8.byteLength; i++) binary += String.fromCharCode(uint8[i]);
+          const base64 = btoa(binary);
 
-    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      setIsListening(false);
-      recognitionRef.current = null;
-      if (event.error === "no-speech") {
-        setVoiceError("No speech detected. Please try again.");
-      } else if (event.error === "not-allowed") {
-        setVoiceError("Microphone access denied. Please allow microphone permission.");
+          const resp = await fetch("/api/legal/transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ audio: base64, language: selectedLanguage }),
+          });
+
+          if (!resp.ok) throw new Error(`Server error ${resp.status}`);
+          const { text } = await resp.json() as { text: string };
+
+          if (text && text.trim()) {
+            const existing = form.getValues("query").trim();
+            form.setValue("query", existing ? `${existing} ${text.trim()}` : text.trim(), {
+              shouldValidate: false,
+            });
+          } else {
+            setVoiceError("Could not understand audio. Please try again.");
+          }
+        } catch (err) {
+          console.error(err);
+          setVoiceError("Transcription failed. Please try again or type your query.");
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+
+      recorder.start();
+      setIsListening(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      if (msg.includes("Permission") || msg.includes("denied") || msg.includes("NotAllowed")) {
+        setVoiceError("Microphone access denied. Please allow microphone permission and try again.");
       } else {
-        setVoiceError(`Voice error: ${event.error}`);
+        setVoiceError("Could not access microphone. Please check your browser settings.");
       }
-    };
+    }
+  }, [selectedLanguage, form]);
 
-    recognition.start();
-    setIsListening(true);
-  }, [selectedLangObj.srLang, form]);
-
-  const stopListening = useCallback(() => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
+  const stopRecording = useCallback(() => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
     }
     setIsListening(false);
   }, []);
 
   const toggleListening = () => {
     if (isListening) {
-      stopListening();
+      stopRecording();
     } else {
-      startListening();
+      startRecording();
     }
   };
 
@@ -167,7 +175,7 @@ export default function Ask() {
               >
                 <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-[80px] pointer-events-none" />
 
-                {/* Language + Location row */}
+                {/* Language + Location */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="space-y-2">
                     <label className="text-sm font-semibold tracking-wide text-foreground/90 flex items-center gap-2">
@@ -206,40 +214,43 @@ export default function Ask() {
                   </div>
                 </div>
 
-                {/* Query + Voice row */}
+                {/* Textarea + Voice */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-sm font-semibold tracking-wide text-foreground/90">
                       Your Situation
                     </label>
-                    {voiceSupported && (
-                      <button
-                        type="button"
-                        onClick={toggleListening}
-                        title={
-                          isListening
-                            ? "Stop recording"
-                            : `Speak in ${selectedLangObj.nativeName}`
-                        }
-                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all border ${
-                          isListening
-                            ? "bg-red-500/15 border-red-500/40 text-red-400 animate-pulse"
-                            : "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
-                        }`}
-                      >
-                        {isListening ? (
-                          <>
-                            <MicOff className="w-4 h-4" />
-                            Stop Recording
-                          </>
-                        ) : (
-                          <>
-                            <Mic className="w-4 h-4" />
-                            Speak in {selectedLangObj.nativeName}
-                          </>
-                        )}
-                      </button>
-                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleListening}
+                      disabled={isTranscribing}
+                      title={isListening ? "Stop recording" : `Record in ${selectedLangObj.nativeName}`}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all border disabled:opacity-50 ${
+                        isListening
+                          ? "bg-red-500/15 border-red-500/40 text-red-400"
+                          : isTranscribing
+                          ? "bg-yellow-500/10 border-yellow-500/30 text-yellow-400"
+                          : "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
+                      }`}
+                    >
+                      {isTranscribing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Transcribing…
+                        </>
+                      ) : isListening ? (
+                        <>
+                          <MicOff className="w-4 h-4" />
+                          Stop Recording
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-4 h-4" />
+                          Speak in {selectedLangObj.nativeName}
+                        </>
+                      )}
+                    </button>
                   </div>
 
                   {/* Listening indicator */}
@@ -261,7 +272,20 @@ export default function Ask() {
                           ))}
                         </div>
                         <span className="text-sm text-red-400 font-medium">
-                          Listening in {selectedLangObj.nativeName}… speak now
+                          Recording in {selectedLangObj.nativeName}… click Stop when done
+                        </span>
+                      </motion.div>
+                    )}
+                    {isTranscribing && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="flex items-center gap-3 px-4 py-3 bg-yellow-500/10 border border-yellow-500/25 rounded-xl"
+                      >
+                        <Loader2 className="w-4 h-4 text-yellow-400 animate-spin shrink-0" />
+                        <span className="text-sm text-yellow-400 font-medium">
+                          Converting your speech to text…
                         </span>
                       </motion.div>
                     )}
@@ -270,8 +294,8 @@ export default function Ask() {
                   <div className="relative">
                     <textarea
                       {...form.register("query")}
-                      placeholder={`E.g., My landlord is refusing to return my security deposit…`}
-                      className="w-full bg-background border border-border rounded-xl p-4 min-h-[160px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all resize-y text-base leading-relaxed placeholder:text-muted-foreground/40 pr-4"
+                      placeholder="E.g., My landlord is refusing to return my security deposit…"
+                      className="w-full bg-background border border-border rounded-xl p-4 min-h-[160px] focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all resize-y text-base leading-relaxed placeholder:text-muted-foreground/40"
                     />
                     {isListening && (
                       <div className="absolute bottom-3 right-3">
@@ -282,7 +306,7 @@ export default function Ask() {
 
                   {voiceError && (
                     <p className="text-sm text-red-400 flex items-center gap-1.5">
-                      <MicOff className="w-3.5 h-3.5" /> {voiceError}
+                      <MicOff className="w-3.5 h-3.5 shrink-0" /> {voiceError}
                     </p>
                   )}
                   {form.formState.errors.query && (
@@ -295,7 +319,7 @@ export default function Ask() {
                 <div className="pt-2">
                   <button
                     type="submit"
-                    disabled={askMutation.isPending}
+                    disabled={askMutation.isPending || isTranscribing}
                     className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-primary to-primary/80 hover:to-primary text-black font-bold text-lg py-4 rounded-xl shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/40 transition-all active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
                   >
                     Analyze Case <Sparkles className="w-5 h-5" />
