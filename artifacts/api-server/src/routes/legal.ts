@@ -3,7 +3,31 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 
 const router: IRouter = Router();
 
-const LEGAL_SYSTEM_PROMPT = `You are NyayaMitra AI, an expert multilingual legal assistant specializing in Indian law. You help citizens understand their legal rights and navigate the legal system.
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  ta: "Tamil",
+  te: "Telugu",
+  bn: "Bengali",
+};
+
+const LANGUAGE_DISCLAIMERS: Record<string, string> = {
+  en: "This is AI-generated legal guidance for informational purposes only and does not constitute professional legal advice. Please consult a qualified lawyer for your specific situation.",
+  hi: "यह केवल सूचनात्मक उद्देश्यों के लिए AI-जनित कानूनी मार्गदर्शन है और पेशेवर कानूनी सलाह नहीं है। अपनी विशिष्ट स्थिति के लिए कृपया योग्य वकील से परामर्श करें।",
+  ta: "இது தகவல் நோக்கங்களுக்காக மட்டுமே AI-உருவாக்கிய சட்ட வழிகாட்டுதல் மற்றும் தொழில்முறை சட்ட ஆலோசனை அல்ல. உங்கள் குறிப்பிட்ட நிலைமைக்கு தகுதிவாய்ந்த வழக்கறிஞரை அணுகவும்.",
+  te: "ఇది సమాచార ప్రయోజనాల కోసం మాత్రమే AI-రూపొందించిన న్యాయ మార్గదర్శకత్వం మరియు వృత్తిపరమైన న్యాయ సలహా కాదు. మీ నిర్దిష్ట పరిస్థితికి అర్హులైన న్యాయవాదిని సంప్రదించండి.",
+  bn: "এটি শুধুমাত্র তথ্যমূলক উদ্দেশ্যে AI-জেনারেটেড আইনি নির্দেশিকা এবং পেশাদার আইনি পরামর্শ নয়। আপনার নির্দিষ্ট পরিস্থিতির জন্য একজন যোগ্য আইনজীবীর পরামর্শ নিন।",
+};
+
+function buildSystemPrompt(targetLanguage: string): string {
+  const langName = LANGUAGE_NAMES[targetLanguage] || "English";
+  const isEnglish = targetLanguage === "en";
+
+  const languageInstruction = isEnglish
+    ? `Respond with all text fields in English.`
+    : `IMPORTANT: Write ALL text content (the "answer", every item in "legalSteps", and "suggestedAuthority") in ${langName}. Only enum values like riskLevel and intent must remain in English. Do NOT translate helpline labels — keep them as "Police: 100" etc.`;
+
+  return `You are NyayaMitra AI, an expert multilingual legal assistant specializing in Indian law. You help citizens understand their legal rights and navigate the legal system.
 
 Your knowledge covers:
 - FIR (First Information Report) filing process
@@ -35,24 +59,26 @@ Guidelines:
 7. Keep language simple and accessible
 8. For location-specific advice, mention jurisdiction differences
 
+${languageInstruction}
+
 Respond ONLY with valid JSON in this exact format:
 {
-  "answer": "Clear explanation of the legal situation and rights",
+  "answer": "Clear explanation of the legal situation and rights (in ${langName})",
   "riskLevel": "LOW" | "MEDIUM" | "HIGH",
-  "legalSteps": ["Step 1", "Step 2", "Step 3"],
-  "suggestedAuthority": "Name of authority/organization to contact",
+  "legalSteps": ["Step 1 in ${langName}", "Step 2 in ${langName}"],
+  "suggestedAuthority": "Authority name in ${langName}",
   "intent": "legal_info" | "complaint" | "emergency",
   "helplines": ["Police: 100", "Women Helpline: 1091"] (only if HIGH risk or emergency),
-  "disclaimer": "This is AI-generated legal guidance for informational purposes only and does not constitute professional legal advice. Please consult a qualified lawyer for your specific situation."
+  "disclaimer": "..." 
 }`;
+}
 
 router.post("/legal/ask", async (req, res) => {
   try {
-    const { query, language, location, conversationId } = req.body as {
+    const { query, language, location } = req.body as {
       query: string;
       language: string;
       location?: string;
-      conversationId?: number;
     };
 
     if (!query || !language) {
@@ -61,17 +87,15 @@ router.post("/legal/ask", async (req, res) => {
     }
 
     const locationContext = location ? `User is located in: ${location}. ` : "";
-    const languageContext = language !== "en"
-      ? `The user asked in language code: ${language}. Please provide your response in English (the JSON format must be maintained), and the "answer" field should be written in a way that can be easily translated.`
-      : "";
+    const userMessage = `${locationContext}User's legal question: ${query}`;
 
-    const userMessage = `${locationContext}${languageContext}\n\nUser's legal question: ${query}`;
+    const systemPrompt = buildSystemPrompt(language);
 
     const completion = await openai.chat.completions.create({
       model: "gpt-5.2",
       max_completion_tokens: 8192,
       messages: [
-        { role: "system", content: LEGAL_SYSTEM_PROMPT },
+        { role: "system", content: systemPrompt },
         { role: "user", content: userMessage },
       ],
       response_format: { type: "json_object" },
@@ -92,9 +116,7 @@ router.post("/legal/ask", async (req, res) => {
       suggestedAuthority: parsed.suggestedAuthority || "",
       intent: parsed.intent || "legal_info",
       helplines: parsed.helplines || [],
-      disclaimer:
-        parsed.disclaimer ||
-        "This is AI-generated legal guidance for informational purposes only and does not constitute professional legal advice.",
+      disclaimer: parsed.disclaimer || LANGUAGE_DISCLAIMERS[language] || LANGUAGE_DISCLAIMERS["en"],
     };
 
     res.json(response);
@@ -117,16 +139,8 @@ router.post("/legal/translate", async (req, res) => {
       return;
     }
 
-    const languageNames: Record<string, string> = {
-      en: "English",
-      hi: "Hindi",
-      ta: "Tamil",
-      te: "Telugu",
-      bn: "Bengali",
-    };
-
-    const fromName = languageNames[fromLanguage] || fromLanguage;
-    const toName = languageNames[toLanguage] || toLanguage;
+    const fromName = LANGUAGE_NAMES[fromLanguage] || fromLanguage;
+    const toName = LANGUAGE_NAMES[toLanguage] || toLanguage;
 
     const completion = await openai.chat.completions.create({
       model: "gpt-5.2",
