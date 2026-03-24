@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "NyayaMitra AI"
+version = "1.0.0"
+id = "artifacts/nyayamitra"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20103
+
+[services.development]
+run = "pnpm --filter @workspace/nyayamitra run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/nyayamitra", "run", "build" ]
+publicDir = "artifacts/nyayamitra/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20103"
+BASE_PATH = "/"

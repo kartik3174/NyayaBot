@@ -1,0 +1,191 @@
+Build a complete full-stack web application named:
+
+🏛️ NyayaMitra AI – Multilingual Legal Voice Assistant
+🎯 CORE OBJECTIVE
+Create an AI-powered legal assistant that helps users:
+
+Understand legal rights
+File complaints (FIR, cybercrime, consumer)
+Get step-by-step legal guidance
+Interact using voice or text in multiple Indian languages
+🧠 SYSTEM ARCHITECTURE
+IMPORTANT:
+
+Use Firebase ONLY for:
+
+Hosting
+Authentication
+Firestore database
+Use FastAPI backend for:
+
+Business logic
+AI processing
+Use Ollama (local LLM) as the AI brain
+
+🌐 FRONTEND (React)
+Build a modern UI with:
+
+🎨 Theme:
+Dark + Gold + Green premium UI
+💬 Chat Interface:
+ChatGPT-style layout
+User & AI message bubbles
+Typing animation
+Scrollable history
+🎤 Input Features:
+Voice input button (Speech-to-Text using Web Speech API)
+
+Text input box
+
+Language selector:
+
+English
+Hindi
+Tamil
+Telugu
+Bengali
+🔊 Output Features:
+Display:
+
+AI response
+Risk Level (LOW / MEDIUM / HIGH)
+Legal steps
+Text-to-Speech playback
+
+📊 Dashboard:
+Case history
+Status tracking (Submitted / In Progress / Resolved)
+⚙️ BACKEND (FastAPI)
+Create endpoints:
+
+POST /ask
+Input: user query
+
+Output:
+
+answer
+risk level
+action steps
+POST /voice
+Input: audio
+Convert to text → process
+POST /case
+Store complaint in Firestore
+GET /cases
+Retrieve user case history
+🤖 AI ENGINE (Ollama Integration)
+Use Ollama locally with model: mistral
+Call API: http://localhost:11434/api/generate
+🧠 AGENT LOGIC
+The AI must:
+
+Classify user intent:
+
+Legal info
+Complaint
+Emergency
+Use structured output:
+
+Risk Level
+Explanation
+Legal steps
+Suggested authority
+📚 RAG SYSTEM (Legal Knowledge)
+Implement Retrieval-Augmented Generation:
+
+Use ChromaDB as vector database
+
+Store legal documents:
+
+FIR process
+Consumer rights
+Cybercrime laws
+Domestic violence laws
+RAG Flow:
+User query
+Retrieve relevant legal context
+Send context + query to Ollama
+Generate accurate answer
+🌐 MULTILINGUAL PIPELINE (IMPORTANT)
+DO NOT use Firebase for AI.
+
+Implement translation in backend:
+
+FLOW:
+User speaks in any language (Tamil/Hindi/etc.)
+Convert speech → text
+Translate input → English (using googletrans)
+Process using Ollama + RAG
+Translate response → original language
+Send response to frontend
+🎤 VOICE FEATURES
+Speech-to-text (frontend browser API)
+Text-to-speech (browser or backend)
+🔥 LEGAL FEATURES
+Include:
+
+⚖️ Legal Domains:
+FIR filing
+Cybercrime complaints
+Consumer disputes
+Women safety laws
+Traffic rules
+Property disputes
+📖 Know Your Rights:
+Explain laws in simple language
+🚨 Emergency Detection:
+Detect danger queries
+Suggest helplines and immediate action
+📍 Location Awareness:
+Ask user location for jurisdiction-based advice
+⚠️ Disclaimer:
+Show: “This is AI guidance, not a lawyer”
+☁️ FIREBASE INTEGRATION
+Use Firebase for:
+
+🔐 Authentication:
+Email login
+Google login
+🗂️ Firestore:
+Store:
+
+User queries
+Case data
+Chat history
+🌍 Hosting:
+Deploy frontend
+🧪 ADDITIONAL FEATURES
+Error handling
+Loading UI
+Clean modular code
+API structure
+📁 PROJECT STRUCTURE
+Provide:
+
+frontend/ (React)
+backend/ (FastAPI)
+rag/ (ChromaDB setup)
+firebase/ config
+README.md
+🚀 DEPLOYMENT
+Include instructions for:
+
+Running locally
+Connecting frontend + backend
+Deploying frontend using Firebase
+🎯 FINAL GOAL
+The system must behave like a real AI legal assistant that:
+
+Accepts voice/text
+Supports multiple languages
+Uses RAG for accurate answers
+Uses Ollama for AI reasoning
+Helps users take real legal actions
+🏆 BONUS FEATURES
+Confidence score for answers
+Feedback system
+Analytics dashboard
+⚡ IMPORTANT
+Generate FULL working code (no placeholders)
+Ensure API and UI are connected
+Ensure Ollama integration works locally

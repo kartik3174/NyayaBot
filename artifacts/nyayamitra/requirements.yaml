@@ -1,0 +1,20 @@
+packages:
+  "framer-motion": "For fluid, premium animations and transitions"
+  "react-hook-form": "For robust form state management"
+  "@hookform/resolvers": "For Zod schema validation in forms"
+  "clsx": "Utility for merging conditional tailwind classes"
+  "tailwind-merge": "Utility for resolving tailwind class conflicts"
+  "date-fns": "For formatting case dates nicely"
+  "lucide-react": "For beautiful consistent iconography"
+
+images:
+  - path: "artifacts/nyayamitra/public/images/hero-bg.png"
+    description: "Dark luxury cinematic background, subtle scales of justice in the background, emerald green and gold glowing lighting accents, deep shadows, premium legal aesthetic, 4k"
+    aspect_ratio: "16:9"
+  - path: "artifacts/nyayamitra/public/images/logo.png"
+    description: "Premium glowing vector icon, stylized scales of justice combined with a geometric emerald and gold abstract leaf, dark transparent background, luxury law firm style"
+    aspect_ratio: "1:1"
+
+notes:
+  - "App uses direct fetch for SSE streams (OpenAI endpoints)"
+  - "UserId is managed locally as a UUID in localStorage since full auth isn't wired in the schema"
