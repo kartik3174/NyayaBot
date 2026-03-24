@@ -3,15 +3,26 @@ import { Layout } from "@/components/layout";
 import { useListOpenaiConversations, useCreateOpenaiConversation, useGetOpenaiConversation } from "@workspace/api-client-react";
 import { useChatStream } from "@/hooks/use-chat-stream";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
-import { Send, Mic, Square, Plus, MessageSquare, Loader2, Bot } from "lucide-react";
+import { Send, Mic, Square, Plus, MessageSquare, Loader2, Bot, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
+
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "हिंदी" },
+  { code: "mr", label: "मराठी" },
+  { code: "ta", label: "தமிழ்" },
+  { code: "te", label: "తెలుగు" },
+  { code: "bn", label: "বাংলা" },
+];
 
 export default function Chat() {
   const { data: conversations, refetch: refetchConvos } = useListOpenaiConversations();
   const createConvo = useCreateOpenaiConversation();
   
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [language, setLanguage] = useState("en");
+  const selectedLang = LANGUAGES.find(l => l.code === language) ?? LANGUAGES[0];
   
   // Select first convo by default if available
   useEffect(() => {
