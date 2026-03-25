@@ -228,6 +228,7 @@ export async function speechToText(
   const response = await openai.audio.transcriptions.create({
     file,
     model: "gpt-4o-mini-transcribe",
+    response_format: "json",
   });
   return response.text;
 }
