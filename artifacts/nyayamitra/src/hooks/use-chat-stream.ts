@@ -9,7 +9,7 @@ export type LocalMessage = {
   isStreaming?: boolean;
 };
 
-export function useChatStream(conversationId: number | null) {
+export function useChatStream(conversationId: number | null, language = "en") {
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const queryClient = useQueryClient();
@@ -32,7 +32,7 @@ export function useChatStream(conversationId: number | null) {
       const response = await fetch(`/api/openai/conversations/${conversationId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content })
+        body: JSON.stringify({ content, language })
       });
 
       if (!response.ok || !response.body) throw new Error("Stream failed");
@@ -80,7 +80,7 @@ export function useChatStream(conversationId: number | null) {
       setIsStreaming(false);
       setLocalMessages(prev => prev.map(m => m.id === assistantMsgId ? { ...m, content: "Error connecting to AI.", isStreaming: false } : m));
     }
-  }, [conversationId, queryClient]);
+  }, [conversationId, language, queryClient]);
 
   const sendVoiceMessage = useCallback(async (base64Audio: string) => {
     if (!conversationId) return;

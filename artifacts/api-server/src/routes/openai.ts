@@ -47,14 +47,10 @@ router.get("/openai/conversations", async (req, res) => {
 
 router.post("/openai/conversations", async (req, res) => {
   try {
-    const { title } = req.body as { title: string };
+    const { title } = req.body as { title?: string };
+    const resolvedTitle = title?.trim() || `Consultation ${new Date().toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}`;
 
-    if (!title) {
-      res.status(400).json({ error: "title is required" });
-      return;
-    }
-
-    const [conversation] = await db.insert(conversations).values({ title }).returning();
+    const [conversation] = await db.insert(conversations).values({ title: resolvedTitle }).returning();
 
     res.status(201).json(conversation);
   } catch (err) {
@@ -146,11 +142,25 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
       return;
     }
 
-    const { content } = req.body as { content: string };
+    const { content, language } = req.body as { content: string; language?: string };
     if (!content) {
       res.status(400).json({ error: "content is required" });
       return;
     }
+
+    const LANGUAGE_NAMES: Record<string, string> = {
+      en: "English", hi: "Hindi (Devanagari script only)", ta: "Tamil (Tamil script only)",
+      te: "Telugu (Telugu script only)", bn: "Bengali (Bengali script only)",
+      mr: "Marathi (Devanagari script only)", gu: "Gujarati (Gujarati script only)",
+      kn: "Kannada (Kannada script only)", ml: "Malayalam (Malayalam script only)",
+      pa: "Punjabi (Gurmukhi script only)", ur: "Urdu (Nastaliq/Arabic script only)", od: "Odia (Odia script only)",
+    };
+    const langCode = language || "en";
+    const langName = LANGUAGE_NAMES[langCode] || "English";
+    const langInstruction = langCode === "en"
+      ? ""
+      : `\n\nCRITICAL: You MUST respond ONLY in ${langName}. The user may write in any language — always reply in ${langName} regardless of the question's language.`;
+    const systemPrompt = NYAYAMITRA_SYSTEM_PROMPT + langInstruction;
 
     const existingMessages = await db
       .select()
@@ -164,12 +174,12 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     });
 
     const chatMessages = [
-      { role: "system" as const, content: NYAYAMITRA_SYSTEM_PROMPT },
+      { role: "system" as const, content: systemPrompt },
       ...existingMessages.map((m) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
       })),
-      { role: "user" as const, content },
+      { role: "user" as const, content: langCode === "en" ? content : `${content}\n\n[Reply in ${langName} only]` },
     ];
 
     res.setHeader("Content-Type", "text/event-stream");
@@ -179,7 +189,7 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     let fullResponse = "";
 
     const stream = await openai.chat.completions.create({
-      model: "gpt-5.2",
+      model: "gpt-4o",
       max_completion_tokens: 8192,
       messages: chatMessages,
       stream: true,

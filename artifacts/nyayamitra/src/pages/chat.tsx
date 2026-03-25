@@ -3,17 +3,23 @@ import { Layout } from "@/components/layout";
 import { useListOpenaiConversations, useCreateOpenaiConversation, useGetOpenaiConversation } from "@workspace/api-client-react";
 import { useChatStream } from "@/hooks/use-chat-stream";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
-import { Send, Mic, Square, Plus, MessageSquare, Loader2, Bot, Languages } from "lucide-react";
+import { Send, Mic, Square, Plus, MessageSquare, Loader2, Bot, Languages, ChevronDown, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 const LANGUAGES = [
-  { code: "en", label: "English" },
-  { code: "hi", label: "हिंदी" },
-  { code: "mr", label: "मराठी" },
-  { code: "ta", label: "தமிழ்" },
-  { code: "te", label: "తెలుగు" },
-  { code: "bn", label: "বাংলা" },
+  { code: "en", label: "English", nativeName: "English", flag: "🇬🇧" },
+  { code: "hi", label: "हिंदी (Hindi)", nativeName: "हिंदी", flag: "🇮🇳" },
+  { code: "ta", label: "தமிழ் (Tamil)", nativeName: "தமிழ்", flag: "🇮🇳" },
+  { code: "te", label: "తెలుగు (Telugu)", nativeName: "తెలుగు", flag: "🇮🇳" },
+  { code: "bn", label: "বাংলা (Bengali)", nativeName: "বাংলা", flag: "🇮🇳" },
+  { code: "mr", label: "मराठी (Marathi)", nativeName: "मराठी", flag: "🇮🇳" },
+  { code: "gu", label: "ગુજરાતી (Gujarati)", nativeName: "ગુજરાતી", flag: "🇮🇳" },
+  { code: "kn", label: "ಕನ್ನಡ (Kannada)", nativeName: "ಕನ್ನಡ", flag: "🇮🇳" },
+  { code: "ml", label: "മലയാളം (Malayalam)", nativeName: "മലയാളം", flag: "🇮🇳" },
+  { code: "pa", label: "ਪੰਜਾਬੀ (Punjabi)", nativeName: "ਪੰਜਾਬੀ", flag: "🇮🇳" },
+  { code: "ur", label: "اردو (Urdu)", nativeName: "اردو", flag: "🇮🇳" },
+  { code: "od", label: "ଓଡ଼ିଆ (Odia)", nativeName: "ଓଡ଼ିଆ", flag: "🇮🇳" },
 ];
 
 export default function Chat() {
@@ -22,9 +28,9 @@ export default function Chat() {
   
   const [activeId, setActiveId] = useState<number | null>(null);
   const [language, setLanguage] = useState("en");
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const selectedLang = LANGUAGES.find(l => l.code === language) ?? LANGUAGES[0];
-  
-  // Select first convo by default if available
+
   useEffect(() => {
     if (conversations?.length && !activeId) {
       setActiveId(conversations[0].id);
@@ -38,23 +44,32 @@ export default function Chat() {
     }
   });
 
-  const { localMessages, isStreaming, sendTextMessage, sendVoiceMessage, clearLocalMessages } = useChatStream(activeId);
+  const { localMessages, isStreaming, sendTextMessage, sendVoiceMessage, clearLocalMessages } = useChatStream(activeId, language);
   const { isRecording, startRecording, stopRecording } = useAudioRecorder();
   
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const langMenuRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [activeConvo?.messages, localMessages, isStreaming]);
 
-  // Clear local temporary messages when switching conversations
   useEffect(() => {
     clearLocalMessages();
   }, [activeId, clearLocalMessages]);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   const handleNewChat = () => {
     createConvo.mutate({ data: {} }, {
@@ -87,7 +102,6 @@ export default function Chat() {
     }
   };
 
-  // Combine server messages with currently streaming local messages
   const displayMessages = [
     ...(activeConvo?.messages || []).map(m => ({ id: m.id.toString(), role: m.role as 'user'|'assistant', content: m.content })),
     ...localMessages
@@ -110,6 +124,9 @@ export default function Chat() {
             </button>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            {conversations?.length === 0 && (
+              <p className="text-xs text-muted-foreground text-center py-8 px-3">No conversations yet. Start a new chat!</p>
+            )}
             {conversations?.map(c => (
               <button
                 key={c.id}
@@ -127,20 +144,82 @@ export default function Chat() {
         </div>
 
         {/* Main Chat Area */}
-        <div className="flex-1 flex flex-col relative h-full">
+        <div className="flex-1 flex flex-col relative h-full min-w-0">
+
+          {/* Top Bar */}
+          <div className="flex items-center justify-between px-5 py-3 border-b border-border/50 bg-card/30 backdrop-blur-sm shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center">
+                <Bot className="w-4 h-4 text-primary" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold leading-tight">NyayaMitra Assistant</p>
+                <p className="text-[11px] text-muted-foreground leading-tight">AI Legal Guidance</p>
+              </div>
+            </div>
+
+            {/* Language Selector */}
+            <div className="relative" ref={langMenuRef}>
+              <button
+                onClick={() => setLangMenuOpen(v => !v)}
+                className="flex items-center gap-2 px-3 py-2 bg-white/5 hover:bg-primary/10 border border-border/50 hover:border-primary/30 rounded-xl transition-all text-sm font-medium"
+              >
+                <Languages className="w-4 h-4 text-primary" />
+                <span>{selectedLang.flag} {selectedLang.nativeName}</span>
+                <ChevronDown className={cn("w-3.5 h-3.5 text-muted-foreground transition-transform", langMenuOpen && "rotate-180")} />
+              </button>
+
+              <AnimatePresence>
+                {langMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                    transition={{ duration: 0.12 }}
+                    className="absolute right-0 top-full mt-2 w-56 bg-card border border-border/60 rounded-2xl shadow-2xl shadow-black/40 overflow-hidden z-50"
+                  >
+                    <div className="p-1.5 max-h-72 overflow-y-auto">
+                      {LANGUAGES.map(lang => (
+                        <button
+                          key={lang.code}
+                          onClick={() => { setLanguage(lang.code); setLangMenuOpen(false); }}
+                          className={cn(
+                            "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all",
+                            language === lang.code
+                              ? "bg-primary/10 text-primary font-medium"
+                              : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                          )}
+                        >
+                          <span className="text-base">{lang.flag}</span>
+                          <span>{lang.label}</span>
+                          {language === lang.code && <span className="ml-auto text-primary text-xs">✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
           {!activeId ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
               <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6">
                 <Bot className="w-10 h-10 text-primary" />
               </div>
               <h2 className="text-2xl font-display font-bold mb-2">NyayaMitra Assistant</h2>
-              <p className="text-muted-foreground max-w-md mb-8">
-                Ask legal questions, explore your rights, or get guidance on how to file a complaint. Available in multiple languages.
+              <p className="text-muted-foreground max-w-md mb-2">
+                Ask legal questions, explore your rights, or get step-by-step guidance on filing complaints. Available in 12 Indian languages.
+              </p>
+              <p className="text-sm text-muted-foreground/60 mb-8">
+                Select your language above, then start a consultation.
               </p>
               <button 
                 onClick={handleNewChat}
-                className="px-6 py-3 bg-primary text-black font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20"
+                disabled={createConvo.isPending}
+                className="px-6 py-3 bg-primary text-black font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20 flex items-center gap-2"
               >
+                {createConvo.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                 Start a Consultation
               </button>
             </div>
@@ -151,6 +230,15 @@ export default function Chat() {
                 {isLoadingConvo && displayMessages.length === 0 && (
                   <div className="flex justify-center items-center h-full">
                     <Loader2 className="w-8 h-8 text-primary animate-spin opacity-50" />
+                  </div>
+                )}
+                
+                {!isLoadingConvo && displayMessages.length === 0 && (
+                  <div className="flex flex-col items-center justify-center h-full text-center py-12">
+                    <Bot className="w-12 h-12 text-primary/30 mb-4" />
+                    <p className="text-muted-foreground text-sm">
+                      Ask your first legal question in <span className="text-primary font-medium">{selectedLang.nativeName}</span>
+                    </p>
                   </div>
                 )}
                 
@@ -166,10 +254,10 @@ export default function Chat() {
                       )}
                     >
                       <div className={cn(
-                        "w-10 h-10 shrink-0 rounded-full flex items-center justify-center border shadow-sm",
+                        "w-10 h-10 shrink-0 rounded-full flex items-center justify-center border shadow-sm text-xs font-bold",
                         msg.role === 'user' ? "bg-white/10 border-white/20" : "bg-primary/20 border-primary/30 text-primary"
                       )}>
-                        {msg.role === 'user' ? <div className="text-sm font-bold">You</div> : <Bot className="w-5 h-5" />}
+                        {msg.role === 'user' ? "You" : <Bot className="w-5 h-5" />}
                       </div>
                       
                       <div className={cn(
@@ -178,24 +266,39 @@ export default function Chat() {
                           ? "bg-white/10 border border-white/10 rounded-tr-sm" 
                           : "bg-card border border-border/50 shadow-lg rounded-tl-sm whitespace-pre-wrap"
                       )}>
-                        {msg.content || (isStreaming && msg === displayMessages[displayMessages.length - 1] && <span className="animate-pulse inline-block w-2 h-4 bg-primary ml-1" />)}
+                        {msg.content || (isStreaming && i === displayMessages.length - 1 && (
+                          <span className="flex gap-1 items-center py-1">
+                            <span className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                            <span className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                            <span className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                          </span>
+                        ))}
                       </div>
                     </motion.div>
                   ))}
                 </AnimatePresence>
                 
-                {/* Invisible element at bottom for padding */}
                 <div className="h-4" />
               </div>
 
               {/* Input Area */}
               <div className="p-4 md:p-6 bg-background/80 backdrop-blur-xl border-t border-border/50 relative z-10">
+                {/* Language reminder pill */}
+                {language !== "en" && (
+                  <div className="flex justify-center mb-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-primary/70 bg-primary/5 border border-primary/20 rounded-full px-3 py-1">
+                      <Languages className="w-3 h-3" />
+                      Responding in {selectedLang.nativeName} ({selectedLang.flag})
+                    </span>
+                  </div>
+                )}
+
                 <form onSubmit={handleSubmit} className="max-w-4xl mx-auto relative flex items-end gap-3">
                   <div className="relative flex-1 bg-card border border-border/80 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/50 rounded-2xl overflow-hidden transition-all shadow-lg shadow-black/20">
                     <textarea 
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      placeholder="Type your legal question or use voice..."
+                      placeholder={language === "en" ? "Type your legal question..." : `Type in any language — reply will be in ${selectedLang.nativeName}...`}
                       className="w-full bg-transparent p-4 min-h-[60px] max-h-[200px] resize-none focus:outline-none placeholder:text-muted-foreground/50"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
