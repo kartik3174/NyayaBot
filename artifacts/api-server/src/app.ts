@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -26,9 +26,37 @@ app.use(
   }),
 );
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 app.use("/api", router);
+
+// Global error handler middleware
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+  console.error("[v0] Unhandled error:", err);
+  
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const statusCode = err instanceof Error && "statusCode" in err 
+    ? (err as any).statusCode 
+    : 500;
+  
+  const message = err instanceof Error 
+    ? err.message 
+    : "Internal server error";
+
+  res.status(statusCode).json({
+    error: message || "Internal server error",
+  });
+});
+
+// 404 handler
+app.use((req: Request, res: Response) => {
+  res.status(404).json({
+    error: "Not found",
+  });
+});
 
 export default app;
