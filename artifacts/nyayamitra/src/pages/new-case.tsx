@@ -5,7 +5,7 @@ import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Scale, Loader2, ArrowLeft } from "lucide-react";
+import { Scale, Loader2, ArrowLeft, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 
@@ -17,18 +17,37 @@ const formSchema = z.object({
   location: z.string().optional(),
 });
 
+function loadPrefill() {
+  try {
+    const raw = sessionStorage.getItem("nyayamitra_complaint_prefill");
+    if (!raw) return null;
+    sessionStorage.removeItem("nyayamitra_complaint_prefill");
+    return JSON.parse(raw) as {
+      title: string;
+      description: string;
+      caseType: string;
+      riskLevel: string;
+      location: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function NewCase() {
   const [, setLocation] = useLocation();
   const createMutation = useCreateCase();
+  const prefill = loadPrefill();
+  const isAutoFilled = !!prefill;
   
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      title: "",
-      description: "",
-      caseType: "other",
-      riskLevel: "LOW",
-      location: "",
+      title: prefill?.title ?? "",
+      description: prefill?.description ?? "",
+      caseType: (prefill?.caseType as z.infer<typeof formSchema>["caseType"]) ?? "other",
+      riskLevel: (prefill?.riskLevel as z.infer<typeof formSchema>["riskLevel"]) ?? "LOW",
+      location: prefill?.location ?? "",
     }
   });
 
@@ -60,6 +79,20 @@ export default function NewCase() {
             </h1>
             <p className="text-muted-foreground mt-2">Submit details to log a new case in your dashboard.</p>
           </div>
+
+          {isAutoFilled && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 flex items-start gap-3 px-5 py-4 bg-primary/10 border border-primary/30 rounded-2xl"
+            >
+              <Sparkles className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-primary">Auto-filled from your Direct Query</p>
+                <p className="text-xs text-muted-foreground mt-0.5">All fields have been pre-populated based on your question and the AI response. Review and edit before submitting.</p>
+              </div>
+            </motion.div>
+          )}
 
           <motion.div 
             initial={{ opacity: 0, y: 10 }}

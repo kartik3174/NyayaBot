@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Layout } from "@/components/layout";
 import { LegalResponseCard } from "@/components/legal-response-card";
-import { useAskLegal } from "@workspace/api-client-react";
+import { useAskLegal, LegalAskResponse } from "@workspace/api-client-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import {
   LocateFixed,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLocation } from "wouter";
 
 const LANGUAGES = [
   { code: "en", label: "English", nativeName: "English", flag: "🇬🇧" },
@@ -40,13 +41,26 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+function inferCaseType(response: LegalAskResponse): string {
+  const text = `${response.suggestedAuthority ?? ""} ${response.intent ?? ""}`.toLowerCase();
+  if (text.includes("cyber")) return "cybercrime";
+  if (text.includes("consumer")) return "consumer";
+  if (text.includes("domestic")) return "domestic_violence";
+  if (text.includes("traffic") || text.includes("motor")) return "traffic";
+  if (text.includes("property") || text.includes("tenant") || text.includes("rent")) return "property";
+  if (response.intent === "complaint" || response.intent === "emergency") return "fir";
+  return "other";
+}
+
 export default function Ask() {
   const askMutation = useAskLegal();
+  const [, navigate] = useLocation();
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [submittedData, setSubmittedData] = useState<{ query: string; location: string } | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -120,8 +134,33 @@ export default function Ask() {
   }, []);
 
   const onSubmit = (data: FormValues) => {
+    setSubmittedData({ query: data.query, location: data.location ?? "" });
     askMutation.mutate({ data });
   };
+
+  const handleFileComplaint = useCallback(() => {
+    if (!askMutation.data || !submittedData) return;
+    const response = askMutation.data;
+    const title = submittedData.query.length > 80
+      ? submittedData.query.slice(0, 77) + "…"
+      : submittedData.query;
+    const stepsText = response.legalSteps?.length
+      ? `\n\nRecommended Steps:\n${response.legalSteps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`
+      : "";
+    const authorityText = response.suggestedAuthority
+      ? `\n\nSuggested Authority: ${response.suggestedAuthority}`
+      : "";
+    const description = `Original Query:\n${submittedData.query}\n\nAI Legal Assessment:\n${response.answer}${stepsText}${authorityText}`;
+    const prefill = {
+      title,
+      description,
+      caseType: inferCaseType(response),
+      riskLevel: response.riskLevel ?? "LOW",
+      location: submittedData.location,
+    };
+    sessionStorage.setItem("nyayamitra_complaint_prefill", JSON.stringify(prefill));
+    navigate("/new-case");
+  }, [askMutation.data, submittedData, navigate]);
 
   const startRecording = useCallback(async () => {
     setVoiceError(null);
@@ -482,7 +521,7 @@ export default function Ask() {
                     ← Ask Another Question
                   </button>
                 </div>
-                <LegalResponseCard response={askMutation.data} />
+                <LegalResponseCard response={askMutation.data} onFileComplaint={handleFileComplaint} />
               </motion.div>
             )}
           </AnimatePresence>

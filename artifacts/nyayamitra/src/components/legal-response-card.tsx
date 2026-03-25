@@ -1,9 +1,15 @@
-import { ShieldAlert, CheckCircle2, Info, PhoneCall, Scale } from "lucide-react";
+import { ShieldAlert, CheckCircle2, Info, PhoneCall, Scale, FileText } from "lucide-react";
 import { LegalAskResponse } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 
-export function LegalResponseCard({ response }: { response: LegalAskResponse }) {
+export function LegalResponseCard({
+  response,
+  onFileComplaint,
+}: {
+  response: LegalAskResponse;
+  onFileComplaint?: () => void;
+}) {
   const isHighRisk = response.riskLevel === "HIGH";
   const isMediumRisk = response.riskLevel === "MEDIUM";
 
@@ -82,6 +88,19 @@ export function LegalResponseCard({ response }: { response: LegalAskResponse }) 
           </section>
         )}
       </div>
+
+      {/* File Complaint CTA */}
+      {onFileComplaint && (
+        <div className="px-6 pb-6 pt-2">
+          <button
+            onClick={onFileComplaint}
+            className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-primary/90 to-secondary/90 hover:from-primary hover:to-secondary text-background font-display font-bold text-base py-4 rounded-2xl shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/40 transition-all active:scale-[0.98] tracking-wide"
+          >
+            <FileText className="w-5 h-5" />
+            File Complaint Based on This Query
+          </button>
+        </div>
+      )}
 
       {/* Footer Disclaimer */}
       <div className="px-6 py-4 bg-black/40 border-t border-border/50 text-xs text-muted-foreground text-center">
