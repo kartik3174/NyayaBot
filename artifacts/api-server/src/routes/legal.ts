@@ -48,13 +48,17 @@ function buildSystemPrompt(targetLanguage: string): string {
   const scriptInstruction = SCRIPT_INSTRUCTIONS[targetLanguage] || SCRIPT_INSTRUCTIONS["en"];
 
   const languageBlock = isEnglish
-    ? `OUTPUT LANGUAGE: English only.`
+    ? `OUTPUT LANGUAGE: English only. The query may be in any language — always reply in English.`
     : `══════════════════════════════════════════
-OUTPUT LANGUAGE — MANDATORY RULE (HIGHEST PRIORITY):
-You MUST write every word of "answer", all "legalSteps" items, "suggestedAuthority", and "disclaimer" EXCLUSIVELY in ${langName}.
-Script enforcement: ${scriptInstruction}
-Do NOT mix in English words for those fields. Do NOT use a different Indian language. Do NOT transliterate.
-The ONLY English allowed in the JSON output: the keys, riskLevel value, intent value, and helpline labels (e.g. "Police: 100").
+ABSOLUTE OUTPUT LANGUAGE RULE — OVERRIDES EVERYTHING:
+The user has explicitly selected "${langName}" as their response language.
+The user's question may be written in ANY language or script (Hindi, Urdu, Tamil, English, etc.) — THIS IS IRRELEVANT.
+You MUST determine the legal answer internally, then translate and write your entire output in "${langName}" only.
+You MUST write every character of "answer", every "legalSteps" item, "suggestedAuthority", and "disclaimer" EXCLUSIVELY in ${langName}.
+${scriptInstruction}
+DO NOT respond in the same language as the question if it differs from ${langName}.
+DO NOT mix scripts. DO NOT transliterate. DO NOT leave any field in a different language.
+The ONLY English text permitted: JSON keys, riskLevel enum, intent enum, and helpline labels like "Police: 100".
 ══════════════════════════════════════════`;
 
   return `You are NyayaMitra AI, a senior multilingual Indian legal assistant with deep expertise in Indian law. You provide accurate, actionable legal guidance to citizens.
@@ -225,7 +229,7 @@ router.post("/legal/ask", asyncHandler(async (req, res) => {
   const scriptRule = SCRIPT_INSTRUCTIONS[language] || SCRIPT_INSTRUCTIONS["en"];
   const langReminder = language === "en"
     ? ""
-    : `\n\n[LANGUAGE REMINDER: Your entire response — "answer", all "legalSteps", "suggestedAuthority", "disclaimer" — MUST be written in ${langName}. ${scriptRule}]`;
+    : `\n\n[⚠ MANDATORY OUTPUT LANGUAGE: "${langName}" — The question above may be in a DIFFERENT language/script. IGNORE that. Understand the question in any language, then write your ENTIRE JSON response (answer, legalSteps, suggestedAuthority, disclaimer) in ${langName} only. ${scriptRule}]`;
   const userMessage = `${locationContext}User's legal question: ${query}${langReminder}`;
 
   const systemPrompt = buildSystemPrompt(language);

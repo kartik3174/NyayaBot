@@ -18,6 +18,29 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
 
+const SCRIPT_RANGES: Record<string, RegExp> = {
+  hi: /[\u0900-\u097F]/,
+  mr: /[\u0900-\u097F]/,
+  ta: /[\u0B80-\u0BFF]/,
+  te: /[\u0C00-\u0C7F]/,
+  bn: /[\u0980-\u09FF]/,
+  gu: /[\u0A80-\u0AFF]/,
+  kn: /[\u0C80-\u0CFF]/,
+  ml: /[\u0D00-\u0D7F]/,
+  pa: /[\u0A00-\u0A7F]/,
+  ur: /[\u0600-\u06FF\u0750-\u077F]/,
+  od: /[\u0B00-\u0B7F]/,
+};
+
+function detectScriptMismatch(query: string, langCode: string): boolean {
+  if (langCode === "en") return false;
+  const expected = SCRIPT_RANGES[langCode];
+  if (!expected) return false;
+  if (expected.test(query)) return false;
+  const hasAnyNonLatin = Object.values(SCRIPT_RANGES).some((r) => r.test(query));
+  return hasAnyNonLatin;
+}
+
 const LANGUAGES = [
   { code: "en", label: "English", nativeName: "English", flag: "🇬🇧" },
   { code: "hi", label: "हिंदी (Hindi)", nativeName: "हिंदी", flag: "🇮🇳" },
@@ -75,7 +98,9 @@ export default function Ask() {
   });
 
   const selectedLanguage = form.watch("language");
+  const queryValue = form.watch("query");
   const selectedLangObj = LANGUAGES.find((l) => l.code === selectedLanguage) ?? LANGUAGES[0];
+  const hasScriptMismatch = queryValue.length > 5 && detectScriptMismatch(queryValue, selectedLanguage);
 
   const detectLocation = useCallback(async () => {
     if (!navigator.geolocation) {
@@ -454,6 +479,22 @@ export default function Ask() {
                       <MicOff className="w-4 h-4 shrink-0" /> {voiceError}
                     </motion.p>
                   )}
+
+                  <AnimatePresence>
+                    {hasScriptMismatch && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 px-4 py-3 rounded-lg text-sm text-amber-400"
+                      >
+                        <Languages className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          Your question appears to be written in a different script. The AI will still understand it and respond in <strong>{selectedLangObj.nativeName}</strong> as selected.
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                   {form.formState.errors.query && (
                     <motion.p 
                       initial={{ opacity: 0, y: -10 }}
