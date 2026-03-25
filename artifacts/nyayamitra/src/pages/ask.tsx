@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Layout } from "@/components/layout";
 import { LegalResponseCard } from "@/components/legal-response-card";
 import { useAskLegal } from "@workspace/api-client-react";
@@ -13,6 +13,7 @@ import {
   Mic,
   MicOff,
   Loader2,
+  LocateFixed,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -44,6 +45,8 @@ export default function Ask() {
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -59,6 +62,62 @@ export default function Ask() {
 
   const selectedLanguage = form.watch("language");
   const selectedLangObj = LANGUAGES.find((l) => l.code === selectedLanguage) ?? LANGUAGES[0];
+
+  const detectLocation = useCallback(async () => {
+    if (!navigator.geolocation) {
+      setLocationError("Geolocation is not supported by your browser.");
+      return;
+    }
+    setLocationLoading(true);
+    setLocationError(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`,
+            { headers: { "Accept-Language": "en" } }
+          );
+          const data = await resp.json() as {
+            address?: {
+              state?: string;
+              city?: string;
+              town?: string;
+              county?: string;
+              village?: string;
+            };
+          };
+          const addr = data.address ?? {};
+          const city = addr.city ?? addr.town ?? addr.village ?? addr.county ?? "";
+          const state = addr.state ?? "";
+          const location = city && state ? `${city}, ${state}` : state || city;
+          if (location) {
+            form.setValue("location", location, { shouldValidate: false });
+          } else {
+            setLocationError("Could not determine your location name. Please enter manually.");
+          }
+        } catch {
+          setLocationError("Failed to get location details. Please enter manually.");
+        } finally {
+          setLocationLoading(false);
+        }
+      },
+      (err) => {
+        setLocationLoading(false);
+        if (err.code === 1) {
+          setLocationError("Location access denied. Please enter your state/city manually.");
+        } else {
+          setLocationError("Unable to get your location. Please enter manually.");
+        }
+      },
+      { timeout: 10000 }
+    );
+  }, [form]);
+
+  useEffect(() => {
+    detectLocation();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onSubmit = (data: FormValues) => {
     askMutation.mutate({ data });
@@ -225,13 +284,35 @@ export default function Ask() {
                       <MapPin className="w-4 h-4 text-secondary" />
                       Location (State / City)
                     </label>
-                    <input
-                      type="text"
-                      {...form.register("location")}
-                      placeholder="e.g., Maharashtra, Mumbai"
-                      className="w-full bg-background/60 border-2 border-secondary/30 rounded-2xl px-5 py-4 focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30 transition-all font-medium placeholder:text-muted-foreground/40 hover:border-secondary/50"
-                    />
-                    <p className="text-xs text-muted-foreground">Used for jurisdiction-specific legal guidance</p>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        {...form.register("location")}
+                        placeholder={locationLoading ? "Detecting location…" : "e.g., Mumbai, Maharashtra"}
+                        disabled={locationLoading}
+                        className="w-full bg-background/60 border-2 border-secondary/30 rounded-2xl px-5 py-4 pr-14 focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/30 transition-all font-medium placeholder:text-muted-foreground/40 hover:border-secondary/50 disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={detectLocation}
+                        disabled={locationLoading}
+                        title="Auto-detect my location"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl text-secondary hover:bg-secondary/15 transition-all disabled:opacity-50"
+                      >
+                        {locationLoading ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <LocateFixed className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                    {locationError ? (
+                      <p className="text-xs text-amber-400 leading-relaxed">{locationError}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {locationLoading ? "Detecting your location…" : "Auto-detected · edit if needed · used for jurisdiction-specific guidance"}
+                      </p>
+                    )}
                   </div>
                 </div>
 
