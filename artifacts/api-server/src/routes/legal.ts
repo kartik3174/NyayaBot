@@ -10,6 +10,28 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ta: "Tamil",
   te: "Telugu",
   bn: "Bengali",
+  mr: "Marathi",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  pa: "Punjabi",
+  ur: "Urdu",
+  od: "Odia",
+};
+
+const SCRIPT_INSTRUCTIONS: Record<string, string> = {
+  en: "Use English (Latin script).",
+  hi: "Use Hindi written ONLY in Devanagari script (e.g., यह एक उदाहरण है). NEVER use Urdu Nastaliq/Arabic script. NEVER use Roman/Latin transliteration.",
+  ta: "Use Tamil written ONLY in Tamil script (e.g., இது ஒரு எடுத்துக்காட்டு). NEVER use Latin transliteration.",
+  te: "Use Telugu written ONLY in Telugu script (e.g., ఇది ఒక ఉదాహరణ). NEVER use Latin transliteration.",
+  bn: "Use Bengali written ONLY in Bengali script (e.g., এটি একটি উদাহরণ). NEVER use Latin transliteration.",
+  mr: "Use Marathi written ONLY in Devanagari script (e.g., हे एक उदाहरण आहे). NEVER use Urdu Nastaliq/Arabic script.",
+  gu: "Use Gujarati written ONLY in Gujarati script (e.g., આ એક ઉદાહરણ છે). NEVER use Latin transliteration.",
+  kn: "Use Kannada written ONLY in Kannada script (e.g., ಇದು ಒಂದು ಉದಾಹರಣೆ). NEVER use Latin transliteration.",
+  ml: "Use Malayalam written ONLY in Malayalam script (e.g., ഇത് ഒരു ഉദാഹരണമാണ്). NEVER use Latin transliteration.",
+  pa: "Use Punjabi written ONLY in Gurmukhi script (e.g., ਇਹ ਇੱਕ ਉਦਾਹਰਣ ਹੈ). NEVER use Shahmukhi/Arabic script.",
+  ur: "Use Urdu written ONLY in Nastaliq/Arabic script (e.g., یہ ایک مثال ہے). NEVER use Devanagari or Latin script.",
+  od: "Use Odia written ONLY in Odia script (e.g., ଏହା ଏକ ଉଦାହରଣ). NEVER use Latin transliteration.",
 };
 
 const LANGUAGE_DISCLAIMERS: Record<string, string> = {
@@ -23,10 +45,11 @@ const LANGUAGE_DISCLAIMERS: Record<string, string> = {
 function buildSystemPrompt(targetLanguage: string): string {
   const langName = LANGUAGE_NAMES[targetLanguage] || "English";
   const isEnglish = targetLanguage === "en";
+  const scriptInstruction = SCRIPT_INSTRUCTIONS[targetLanguage] || SCRIPT_INSTRUCTIONS["en"];
 
   const languageInstruction = isEnglish
     ? `Respond with all text fields in English.`
-    : `IMPORTANT: Write ALL text content (the "answer", every item in "legalSteps", and "suggestedAuthority") in ${langName}. Only enum values like riskLevel and intent must remain in English. Do NOT translate helpline labels — keep them as "Police: 100" etc.`;
+    : `CRITICAL LANGUAGE REQUIREMENT: Write ALL text content (the "answer", every item in "legalSteps", and "suggestedAuthority") in ${langName}. Script rule: ${scriptInstruction} Only enum values like riskLevel and intent must remain in English. Do NOT translate helpline labels — keep them as "Police: 100" etc.`;
 
   return `You are NyayaMitra AI, an expert multilingual legal assistant specializing in Indian law. You help citizens understand their legal rights and navigate the legal system.
 
